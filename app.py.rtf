@@ -1,0 +1,95 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2868
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica;}
+{\colortbl;\red255\green255\blue255;}
+{\*\expandedcolortbl;;}
+\paperw11900\paperh16840\margl1440\margr1440\vieww11520\viewh8400\viewkind0
+\pard\tx720\tx1440\tx2160\tx2880\tx3600\tx4320\tx5040\tx5760\tx6480\tx7200\tx7920\tx8640\pardirnatural\partightenfactor0
+
+\f0\fs24 \cf0 import streamlit as st\
+import google.generativeai as genai\
+import smtplib\
+from email.mime.text import MIMEText\
+from email.mime.multipart import MIMEMultipart\
+\
+# --- CONFIGURATION (\'c0 remplir dans les Secrets Streamlit) ---\
+API_KEY = st.secrets["GEMINI_KEY"]\
+EMAIL_SENDER = st.secrets["EMAIL_SENDER"]\
+EMAIL_PASSWORD = st.secrets["EMAIL_PW"] # Ton mot de passe d'application 16 lettres\
+\
+genai.configure(api_key=API_KEY)\
+model = genai.GenerativeModel('gemini-pro')\
+\
+if 'step' not in st.session_state: st.session_state.step = 1\
+if 'data' not in st.session_state: st.session_state.data = \{\}\
+\
+def nav(step): st.session_state.step = step\
+\
+# --- PAGE 1 : COORDONN\'c9ES ---\
+if st.session_state.step == 1:\
+    st.title("\uc0\u55357 \u56525  \'c9tape 1 : Vos coordonn\'e9es")\
+    st.session_state.data['nom'] = st.text_input("Nom & Pr\'e9nom")\
+    st.session_state.data['adresse'] = st.text_input("Adresse du bien")\
+    st.session_state.data['ville'] = st.text_input("Ville & Code Postal")\
+    st.session_state.data['email'] = st.text_input("Email")\
+    st.session_state.data['tel'] = st.text_input("T\'e9l\'e9phone")\
+    if st.button("Suivant \uc0\u10145 \u65039 "): nav(2); st.rerun()\
+\
+# --- PAGE 2 : PROJET ---\
+elif st.session_state.step == 2:\
+    st.title("\uc0\u55357 \u56523  \'c9tape 2 : Votre projet")\
+    st.session_state.data['type'] = st.selectbox("Type de bien", ["Appartement", "Maison", "Terrain"])\
+    st.session_state.data['statut'] = st.radio("Statut", ["Propri\'e9taire", "Locataire"])\
+    st.session_state.data['delai'] = st.selectbox("Quand souhaitez-vous vendre ?", ["Rapidement", "3 \'e0 6 mois", "Apr\'e8s 6 mois", "Curiosit\'e9"])\
+    st.session_state.data['raison'] = st.selectbox("Raison", ["Nouvel achat", "Divorce", "D\'e9c\'e8s", "D\'e9m\'e9nagement", "Dettes", "Curiosit\'e9"])\
+    col1, col2 = st.columns(2)\
+    if col1.button("\uc0\u11013 \u65039 "): nav(1); st.rerun()\
+    if col2.button("Suivant \uc0\u10145 \u65039 "): nav(3); st.rerun()\
+\
+# --- PAGE 3 : TECHNIQUE ---\
+elif st.session_state.step == 3:\
+    st.title("\uc0\u55356 \u57303 \u65039  \'c9tape 3 : Caract\'e9ristiques")\
+    st.session_state.data['surf'] = st.number_input("Surface habitable (m\'b2)", min_value=1)\
+    if st.session_state.data['type'] == "Maison":\
+        st.session_state.data['terrain'] = st.number_input("Surface terrain (m\'b2)", min_value=0)\
+    else:\
+        st.session_state.data['exterieur'] = st.number_input("Surface balcon/terrasse (m\'b2)", min_value=0)\
+    \
+    st.session_state.data['chambres'] = st.number_input("Chambres", min_value=0)\
+    st.session_state.data['annee'] = st.number_input("Ann\'e9e construction", 1800, 2026, 1980)\
+    st.session_state.data['etat'] = st.select_slider("\'c9tat", ["Travaux", "\'c0 rafra\'eechir", "Bon \'e9tat", "Neuf"])\
+    st.session_state.data['piscine'] = st.checkbox("Piscine")\
+    \
+    col1, col2 = st.columns(2)\
+    if col1.button("\uc0\u11013 \u65039 "): nav(2); st.rerun()\
+    if col2.button("Lancer l'\'e9tude de march\'e9 \uc0\u55357 \u56960 "): nav(4); st.rerun()\
+\
+# --- PAGE 4 : R\'c9SULTATS & ENVOI ---\
+elif st.session_state.step == 4:\
+    st.title("\uc0\u55356 \u57263  Rapport d'Estimation IA")\
+    \
+    with st.spinner("Analyse des bases DVF et du march\'e9 local..."):\
+        prompt = f"""En tant qu'expert immobilier \'e0 \{st.session_state.data['ville']\}, r\'e9alise une \'e9tude comparative pour ce bien : \
+        \{st.session_state.data['type']\} de \{st.session_state.data['surf']\}m\'b2, construit en \{st.session_state.data['annee']\}, \'e9tat \{st.session_state.data['etat']\}. \
+        Prends en compte les derni\'e8res ventes DVF du secteur et l'offre actuelle. \
+        Donne une fourchette de prix, le prix moyen au m\'b2 et une analyse des points forts/faibles."""\
+        \
+        response = model.generate_content(prompt)\
+        st.markdown(response.text)\
+\
+    st.subheader("Voulez-vous affiner avec un expert ?")\
+    choix = st.radio("Souhaitez-vous un audit physique offert ?", ["OUI, je veux un prix pr\'e9cis", "NON"])\
+    \
+    if st.button("Valider et recevoir mon rapport"):\
+        # Logique d'envoi de mail\
+        msg = MIMEMultipart()\
+        msg['Subject'] = f"NOUVEAU LEAD : \{st.session_state.data['nom']\}"\
+        body = "\\n".join([f"\{k\}: \{v\}" for k, v in st.session_state.data.items()])\
+        msg.attach(MIMEText(body, 'plain'))\
+        \
+        server = smtplib.SMTP('smtp.gmail.com', 587)\
+        server.starttls()\
+        server.login(EMAIL_SENDER, EMAIL_PASSWORD)\
+        server.sendmail(EMAIL_SENDER, EMAIL_SENDER, msg.as_string())\
+        server.quit()\
+        \
+        st.success("C'est envoy\'e9 ! Votre expert local vous contactera.")}
